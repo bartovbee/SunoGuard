@@ -19,7 +19,7 @@ function renderReport(report) {
   document.querySelectorAll('.fix').forEach(btn => btn.onclick = async () => {
     const r = lastReport.results[Number(btn.dataset.index)];
     if (!r || r.extension !== '.mp3') { alert('Perbaikan metadata otomatis saat ini khusus MP3.'); return; }
-    const album = prompt('Nama album untuk metadata:', r.metadata?.album || 'Senja Nada');
+    const album = prompt('Nama album untuk metadata:', r.metadata?.album || r.file.split(/[\\\\/]/).slice(-2,-1)[0] || 'Senja Nada');
     if (album === null) return;
     btn.disabled = true; btn.textContent = 'MEMPERBAIKI...';
     const result = await window.sunoguard.repairMetadata(r.file, album.trim() || 'Senja Nada');
