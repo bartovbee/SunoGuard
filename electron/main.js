@@ -45,6 +45,11 @@ ipcMain.handle('select-folder', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('scan', (_e, paths) => runEngine({ mode: 'scan', paths }));
+ipcMain.handle('select-output-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih satu folder untuk semua hasil SunoGuard', properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('batch-process', async (_e, paths, outputDir) => runEngine({ mode: 'batch_repair', paths, output_dir: outputDir, artist: 'Senja Nada', album: 'Album Terbaik Senja Nada' }));
 ipcMain.handle('convert-mp3-320', async (_e, file) => {
   const r = await dialog.showOpenDialog(win, { title: 'Pilih folder hasil MP3 320 kbps (file asli tetap aman)', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return { canceled: true };
