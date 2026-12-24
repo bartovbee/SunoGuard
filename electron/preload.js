@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('sunoguard', {
   selectAudio: () => ipcRenderer.invoke('select-audio'),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   scan: paths => ipcRenderer.invoke('scan', paths),
-  saveReport: report => ipcRenderer.invoke('save-report', report),
-  openLink: url => ipcRenderer.invoke('open-link', url)
+  repairMetadata: (file, album) => ipcRenderer.invoke('repair-metadata', file, album),
+  exportApproved: files => ipcRenderer.invoke('export-approved', files),
+  saveReport: report => ipcRenderer.invoke('save-report', report)
 });
