@@ -22,7 +22,13 @@ function renderReport(report) {
     const album = prompt('Nama album untuk metadata:', r.metadata?.album || r.file.split(/[\\\\/]/).slice(-2,-1)[0] || 'Senja Nada');
     if (album === null) return;
     btn.disabled = true; btn.textContent = 'MEMPERBAIKI...';
-    const result = await window.sunoguard.repairMetadata(r.file, album.trim() || 'Senja Nada');
+    let result;
+    try {
+      result = await window.sunoguard.repairMetadata(r.file, album.trim() || 'Senja Nada');
+    } catch (error) {
+      alert('Perbaikan gagal: ' + (error?.message || error));
+      btn.disabled = false; btn.textContent = '🛠 Coba Lagi'; return;
+    }
     if (result.canceled) { btn.disabled = false; btn.textContent = '🛠 Perbaiki Agar Hijau'; return; }
     if (!result.success) { alert(result.error || 'Perbaikan gagal.'); btn.disabled = false; btn.textContent = '🛠 Coba Lagi'; return; }
     alert('Salinan berhasil diperbaiki:\n' + result.output_file + '\n\nFile asli tetap aman. Memeriksa ulang salinan sekarang.');
