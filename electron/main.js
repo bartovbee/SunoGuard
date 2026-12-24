@@ -45,6 +45,11 @@ ipcMain.handle('select-folder', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('scan', (_e, paths) => runEngine({ mode: 'scan', paths }));
+ipcMain.handle('convert-mp3-320', async (_e, file) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih folder hasil MP3 320 kbps (file asli tetap aman)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { canceled: true };
+  return runEngine({ mode: 'convert_320', file, output_dir: r.filePaths[0] });
+});
 ipcMain.handle('repair-metadata', async (_e, file, album) => {
   const r = await dialog.showOpenDialog(win, { title: 'Pilih folder hasil perbaikan (file asli tetap aman)', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return { canceled: true };
