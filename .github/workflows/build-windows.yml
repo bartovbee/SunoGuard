@@ -25,7 +25,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Build standalone engine
         run: |
-          pyinstaller --noconfirm --clean --onefile --console --name sunoguard-engine --distpath engine/dist --workpath build/pyinstaller --specpath build/pyinstaller engine/sunoguard_engine.py
+          pyinstaller --noconfirm --clean --onefile --console --collect-all imageio_ffmpeg --name sunoguard-engine --distpath engine/dist --workpath build/pyinstaller --specpath build/pyinstaller engine/sunoguard_engine.py
       - name: Install Node dependencies
         run: npm install
       - name: Build portable application
