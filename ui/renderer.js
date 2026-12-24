@@ -5,7 +5,7 @@ function renderFiles() {
   $('count').textContent = paths.length + ' file'; $('scan').disabled = paths.length === 0;
   $('batch').disabled = paths.length === 0 || !outputDir;
   $('outputPath').textContent = outputDir ? '📁 Folder output: ' + outputDir : 'Folder output belum dipilih.';
-  $('selected').innerHTML = paths.length ? '<div class="file-list">' + paths.map(p => '<div class="file-row">' + escapeHtml(p.split(/[\\/]/).pop()) + '<span class="muted">' + escapeHtml(p) + '</span></div>').join('') + '</div>' : '<div class="empty">Belum ada lagu. Tambahkan file atau folder album.</div>';
+  $('selected').innerHTML = paths.length ? '<strong>' + paths.length + ' lagu siap diproses</strong><div class="muted">' + paths.slice(0,3).map(p => escapeHtml(p.split(/[\\/]/).pop())).join(' · ') + (paths.length > 3 ? ' · +' + (paths.length-3) + ' lagu lainnya' : '') + '</div>' : '<div class="empty">Belum ada folder atau lagu yang dipilih.</div>';
 }
 function renderReport(report) {
   lastReport = report; $('save').disabled = false;
@@ -101,20 +101,21 @@ $('batch').onclick = async () => {
   const ok = confirm('Proses semua lagu yang dipilih? Hasil akan disimpan ke folder output. File asli tidak diubah. Proses berjalan satu per satu.');
   if (!ok) return;
   $('batch').disabled = true; $('batch').textContent = 'SEDANG MEMPROSES...';
-  $('results').textContent = 'SunoGuard sedang menyiapkan lagu satu per satu. Untuk 1.000 lagu, proses mungkin memerlukan waktu.';
+  $('progressText').textContent = 'Sedang memproses ' + paths.length + ' lagu satu per satu...'; $('progressPct').textContent = 'Mohon tunggu'; $('progressFill').style.width = '35%'; $('results').textContent = 'SunoGuard sedang menyiapkan lagu. File asli tidak diubah.';
   try {
     const result = await window.sunoguard.batchProcess(paths, outputDir);
     if (!result || result.error) throw new Error(result?.error || 'Batch gagal.');
     const detail = (result.results || []).map(x => ({ file: x.file, success: x.success, skipped: x.skipped || false, error: x.error || null, output_file: x.output_file || null }));
     const report = await window.sunoguard.scan([outputDir]);
     if (!report.error) renderReport(report);
+    $('progressText').textContent = 'Proses selesai'; $('progressPct').textContent = result.processed + '/' + result.total + ' berhasil'; $('progressFill').style.width = '100%';
     $('results').insertAdjacentHTML('afterbegin', '<div class="notice"><strong>Batch selesai!</strong> Total: ' + result.total + ' · Berhasil: ' + result.processed + ' · Dilewati: ' + result.skipped + ' · Gagal: ' + result.failed + '<br>Folder hasil: ' + escapeHtml(result.output_dir) + '</div>');
     alert('Batch selesai!\\nTotal: ' + result.total + '\\nBerhasil: ' + result.processed + '\\nDilewati: ' + result.skipped + '\\nGagal: ' + result.failed + '\\nFolder: ' + result.output_dir);
   } catch (error) {
     alert('Batch gagal: ' + (error?.message || error));
     $('results').textContent = error?.message || String(error);
   } finally {
-    $('batch').textContent = '⚙ PROSES SEMUA LAGU'; renderFiles();
+    $('batch').textContent = '⚡ PROSES SEMUA LAGU'; renderFiles();
   }
 };
 $('scan').onclick = async () => {
