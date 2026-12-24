@@ -204,6 +204,30 @@ def convert_mp3_320(source, output_dir):
         'output_bitrate': scan_one(destination).get('bitrate')
     }
 
+def batch_repair(paths, output_dir, artist, album):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    files = collect_files(paths)
+    results = []
+    for source in files:  # sequential by design: safe for PCs with 8 GB RAM
+        if source.suffix.lower() != '.mp3':
+            results.append({'file': str(source), 'success': False, 'skipped': True,
+                            'error': 'Format selain MP3 dilewati; batch metadata/320 kbps saat ini khusus MP3.'})
+            continue
+        try:
+            fixed = repair_metadata(source, output_dir, artist, album)
+            results.append({'file': str(source), 'success': True, **fixed})
+        except Exception as exc:
+            results.append({'file': str(source), 'success': False, 'error': str(exc)[:500]})
+    return {
+        'success': True, 'total': len(files),
+        'processed': sum(1 for x in results if x.get('success')),
+        'skipped': sum(1 for x in results if x.get('skipped')),
+        'failed': sum(1 for x in results if not x.get('success') and not x.get('skipped')),
+        'output_dir': str(output_dir), 'results': results
+    }
+
+
 def main():
     try:
         with open(sys.argv[1], 'r', encoding='utf-8') as f:
@@ -212,6 +236,12 @@ def main():
         if mode == 'convert_320':
             converted = convert_mp3_320(config['file'], config['output_dir'])
             print(json.dumps(converted, ensure_ascii=False))
+            return
+        if mode == 'batch_repair':
+            result = batch_repair(config.get('paths', []), config['output_dir'],
+                                  config.get('artist') or 'Senja Nada',
+                                  config.get('album') or 'Album Terbaik Senja Nada')
+            print(json.dumps(result, ensure_ascii=False))
             return
         if mode == 'repair':
             fixed = repair_metadata(config['file'], config['output_dir'],
