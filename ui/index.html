@@ -1,9 +1,39 @@
 <!doctype html>
-<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>SunoGuard by BartovBee</title><link rel="stylesheet" href="style.css"></head>
-<body><div class="app">
-<header><div class="brand">🐝 <span>BartovBee</span></div><div><h1>SunoGuard</h1><p>Music Release Readiness Checker</p></div><div class="version">PORTABLE · v1.3.0</div></header>
-<main><section class="hero"><h2>Periksa, perbaiki, lalu simpan lagu yang siap</h2><p>Lengkapi metadata sekaligus otomatis ubah MP3 di bawah 320 kbps menjadi 320 kbps. Album kosong memakai Album Terbaik Senja Nada. File asli tetap aman.</p></section>
-<section class="actions"><button id="addFiles">＋ Tambah Lagu</button><button id="addFolder" class="secondary">▣ Pilih Folder Lagu</button><button id="chooseOutput" class="secondary">📁 Pilih Folder Output</button><button id="scan" class="primary" disabled>PERIKSA SEKARANG</button><button id="batch" class="good" disabled>⚙ PROSES SEMUA LAGU</button></section><p id="outputPath" class="muted">Folder output belum dipilih.</p>
-<section class="panel"><div class="panel-head"><h3>Daftar Audio</h3><span id="count">0 file</span></div><div id="selected" class="empty">Belum ada lagu. Tambahkan file atau folder album.</div></section>
-<section class="panel"><div class="panel-head"><h3>Hasil Pemeriksaan</h3><div class="head-actions"><button id="exportApproved" class="good" disabled>⬇ Simpan MP3 Hijau</button><button id="save" class="small" disabled>Simpan Laporan JSON</button></div></div><div id="summary" class="summary"></div><div id="results" class="empty">Hasil pemeriksaan akan tampil di sini.</div></section>
-<aside class="notice"><strong>Catatan:</strong> READY berarti file terbaca dan judul tersedia. Artis kosong otomatis memakai Senja Nada; album kosong memakai Album Terbaik Senja Nada. MP3 di bawah 320 kbps otomatis dikonversi saat metadata dilengkapi. Ini bukan verifikasi lisensi, bukan pemeriksaan YouTube Content ID, dan bukan jaminan monetisasi. C2PA hanya diperiksa secara indikatif.</aside></main><footer>© BartovBee · SunoGuard</footer></div><script src="renderer.js"></script></body></html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SunoGuard by BartovBee</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand">🐝 <b>BartovBee</b></div>
+  <div class="brand-title"><h1>⚡ SunoGuard</h1><span>Portable Audio Studio</span></div>
+  <div class="version">BATCH EDITION · v1.4.0</div>
+</header>
+<main>
+  <section class="intro"><h2>Siapkan Album Senja Nada</h2><p>Periksa dan rapikan banyak lagu sekaligus. File asli tetap aman.</p></section>
+  <section class="box">
+    <div class="section-title">📂 Folder Lagu <span id="count" class="count">0 file</span></div>
+    <div class="button-row"><button id="addFolder" class="light">Pilih Folder Lagu</button><button id="addFiles" class="dark">Tambah File Manual</button></div>
+    <div id="selected" class="file-summary">Belum ada folder atau lagu yang dipilih.</div>
+    <div class="path-row"><span>📁 Folder Output:</span><strong id="outputPath">Belum dipilih</strong><button id="chooseOutput" class="dark">Pilih Folder Output</button></div>
+  </section>
+  <section class="settings">
+    <div class="setting-card"><span class="label">ARTIS</span><strong>Senja Nada</strong></div>
+    <div class="setting-card"><span class="label">ALBUM DEFAULT</span><strong>Album Terbaik Senja Nada</strong></div>
+    <div class="setting-card"><span class="label">MP3 DI BAWAH 320 KBPS</span><strong>Otomatis dikonversi</strong></div>
+    <div class="setting-card"><span class="label">CARA PROSES</span><strong>Satu per satu · RAM ringan</strong></div>
+  </section>
+  <div class="main-actions"><button id="batch" class="run" disabled>⚡ PROSES SEMUA LAGU</button><button id="scan" class="dark" disabled>Periksa Saja</button></div>
+  <section class="progress-box"><div class="progress-head"><strong id="progressText">Siap memproses album</strong><span id="progressPct">—</span></div><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div></section>
+  <section class="box results-box">
+    <div class="section-title">📋 Hasil Pemeriksaan <div class="head-actions"><button id="exportApproved" class="dark small" disabled>Simpan MP3 READY</button><button id="save" class="dark small" disabled>Simpan Laporan</button></div></div>
+    <div id="summary" class="summary"></div><div id="results" class="empty">Hasil proses akan muncul di sini.</div>
+  </section>
+  <section class="disclaimer">Catatan: konversi ke 320 kbps tidak mengembalikan detail audio yang sudah hilang dari sumber bitrate rendah. SunoGuard memeriksa dan menyiapkan file secara teknis; aplikasi ini tidak memverifikasi lisensi atau menjamin lolos YouTube Content ID.</section>
+</main>
+<footer>⚡ SunoGuard · BartovBee Studio</footer>
+</div>
+<script src="renderer.js"></script>
+</body></html>
