@@ -1,0 +1,23 @@
+{
+  "name": "sunoguard",
+  "version": "1.0.0",
+  "description": "SunoGuard by BartovBee - local music metadata and release-readiness checker",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.bartovbee.sunoguard",
+    "productName": "SunoGuard",
+    "files": ["electron/**/*", "ui/**/*", "package.json"],
+    "extraResources": [
+      { "from": "engine/dist/sunoguard-engine.exe", "to": "engine/sunoguard-engine.exe" }
+    ],
+    "win": { "target": ["portable"] }
+  }
+}
