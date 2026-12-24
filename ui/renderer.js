@@ -14,8 +14,30 @@ function renderReport(report) {
     const status = r.status || 'REVIEW';
     const badge = status === 'READY' ? '<span class="pill ready">🟢 READY</span>' : status === 'FAILED' ? '<span class="pill failed">🔴 FAILED</span>' : '<span class="pill review">🟡 REVIEW</span>';
     const fix = status === 'READY' ? '' : '<button class="small fix" data-index="' + i + '">🛠 Perbaiki Agar Hijau</button>';
-    return '<article class="result-card"><div class="result-top"><strong>' + escapeHtml(r.name) + '</strong>' + badge + '</div><div class="muted">' + (r.duration_seconds ?? '—') + ' detik · ' + (r.bitrate ? Math.round(r.bitrate/1000) + ' kbps' : 'bitrate —') + ' · ' + (r.sample_rate ?? '—') + ' Hz · ' + (r.channels ?? '—') + ' channel</div><div>' + Object.entries(r.metadata||{}).map(([k,v]) => '<span class="tag">' + escapeHtml(k) + ': ' + escapeHtml(v) + '</span>').join('') + '</div>' + (r.warnings?.length ? '<div class="warning">' + r.warnings.map(escapeHtml).join(' · ') + '</div>' : '<div class="success-text">Metadata wajib lengkap dan file terbaca.</div>') + '<div class="muted c2pa">' + escapeHtml(r.c2pa_check) + '</div>' + fix + '</article>';
+    const convert = r.extension === '.mp3' && Number(r.bitrate || 0) > 0 && Number(r.bitrate) < 300000 ? '<button class="small convert" data-index="' + i + '">🎧 Konversi ke 320 kbps</button>' : '';
+    return '<article class="result-card"><div class="result-top"><strong>' + escapeHtml(r.name) + '</strong>' + badge + '</div><div class="muted">' + (r.duration_seconds ?? '—') + ' detik · ' + (r.bitrate ? Math.round(r.bitrate/1000) + ' kbps' : 'bitrate —') + ' · ' + (r.sample_rate ?? '—') + ' Hz · ' + (r.channels ?? '—') + ' channel</div><div>' + Object.entries(r.metadata||{}).map(([k,v]) => '<span class="tag">' + escapeHtml(k) + ': ' + escapeHtml(v) + '</span>').join('') + '</div>' + (r.warnings?.length ? '<div class="warning">' + r.warnings.map(escapeHtml).join(' · ') + '</div>' : '<div class="success-text">Metadata wajib lengkap dan file terbaca.</div>') + '<div class="muted c2pa">' + escapeHtml(r.c2pa_check) + '</div>' + '<div class="result-actions">' + fix + convert + '</div></article>';
   }).join('') + '</div><p class="muted">' + escapeHtml(report.disclaimer) + '</p>';
+  document.querySelectorAll('.convert').forEach(btn => btn.onclick = async () => {
+    const r = lastReport.results[Number(btn.dataset.index)];
+    if (!r || r.extension !== '.mp3') return;
+    const proceed = confirm('Buat salinan MP3 320 kbps dari file ini? File asli tidak diubah. Catatan: konversi dari 192 ke 320 kbps tidak mengembalikan detail audio yang hilang dari sumber.');
+    if (!proceed) return;
+    btn.disabled = true; btn.textContent = 'MENGONVERSI...';
+    try {
+      const result = await window.sunoguard.convertMp3To320(r.file);
+      if (result.canceled) { btn.disabled = false; btn.textContent = '🎧 Konversi ke 320 kbps'; return; }
+      if (!result.success) throw new Error(result.error || 'Konversi gagal.');
+      const report = await window.sunoguard.scan([result.output_file]);
+      if (report.error) throw new Error(report.error);
+      paths.push(result.output_file); renderFiles();
+      const merged = lastReport.results.filter(x => x.file !== r.file).concat(report.results);
+      renderReport({ ...report, files_scanned: merged.length, results: merged, summary: { READY: merged.filter(x=>x.status==='READY').length, REVIEW: merged.filter(x=>x.status==='REVIEW').length, FAILED: merged.filter(x=>x.status==='FAILED').length } });
+      alert('Konversi selesai. Salinan 320 kbps tersimpan di:\n' + result.output_file + '\nBitrate sumber: ' + Math.round((result.source_bitrate||0)/1000) + ' kbps.');
+    } catch (error) {
+      alert('Konversi gagal: ' + (error?.message || error));
+      btn.disabled = false; btn.textContent = '🔁 Coba Konversi Lagi';
+    }
+  });
   document.querySelectorAll('.fix').forEach(btn => btn.onclick = async () => {
     const r = lastReport.results[Number(btn.dataset.index)];
     if (!r || r.extension !== '.mp3') { alert('Perbaikan metadata otomatis saat ini khusus MP3.'); return; }
