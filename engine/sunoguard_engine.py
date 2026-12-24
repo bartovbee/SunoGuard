@@ -48,8 +48,9 @@ def assess(result):
     warnings = result.get('warnings', [])
     if result.get('size_bytes', 0) <= 0 or any(w.startswith(('Gagal membaca', 'Format audio tidak dikenali', 'File kosong')) for w in warnings):
         return 'FAILED'
-    required = ('title', 'artist', 'album')
-    if any(not result.get('metadata', {}).get(k) for k in required):
+    # Artist and album may be absent on generated audio; they are safely
+    # defaulted when creating a repaired copy. Only a missing title needs review.
+    if not result.get('metadata', {}).get('title'):
         return 'REVIEW'
     return 'READY'
 
@@ -86,7 +87,8 @@ def scan_one(path):
             result['warnings'].append('File kosong.')
         missing = [k for k in ('title', 'artist', 'album') if not result['metadata'].get(k)]
         if missing:
-            result['warnings'].append('Metadata wajib belum lengkap: ' + ', '.join(missing))
+            labels = {'title': 'judul', 'artist': 'artis (default Senja Nada saat perbaikan)', 'album': 'album (default Unknown Album saat perbaikan)'}
+            result['warnings'].append('Metadata kosong: ' + ', '.join(labels[k] for k in missing))
     except Exception as exc:
         result['warnings'].append('Gagal membaca metadata: ' + str(exc)[:250])
     result['status'] = assess(result)
@@ -173,8 +175,8 @@ def main():
             return
         if mode == 'repair':
             fixed = repair_metadata(config['file'], config['output_dir'],
-                                    config.get('artist', 'Senja Nada'),
-                                    config.get('album') or Path(config['file']).parent.name)
+                                    config.get('artist') or 'Senja Nada',
+                                    config.get('album') or 'Unknown Album')
             print(json.dumps({'success': True, 'output_file': fixed}, ensure_ascii=False))
             return
         files = collect_files(config.get('paths', []))
