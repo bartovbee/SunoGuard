@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -12,32 +12,18 @@ function enginePath() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width: 1080, height: 760, minWidth: 900, minHeight: 650,
-    title: 'SunoGuard by BartovBee',
-    backgroundColor: '#10131b',
-    autoHideMenuBar: true,
+    width: 1120, height: 820, minWidth: 900, minHeight: 650,
+    title: 'SunoGuard by BartovBee', backgroundColor: '#10131b', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
 }
-ipcMain.handle('select-audio', async () => {
-  const r = await dialog.showOpenDialog(win, {
-    title: 'Pilih lagu atau album audio',
-    properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Audio', extensions: ['mp3','wav','flac','m4a','ogg','opus','aiff','aif'] }]
-  });
-  return r.canceled ? [] : r.filePaths;
-});
-ipcMain.handle('select-folder', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Pilih folder album', properties: ['openDirectory'] });
-  return r.canceled ? [] : r.filePaths;
-});
-ipcMain.handle('scan', async (_e, paths) => {
+function runEngine(config) {
   const engine = enginePath();
-  if (!fs.existsSync(engine)) return { error: 'Mesin pemeriksaan belum tersedia. Build aplikasi terlebih dahulu.' };
-  const input = path.join(os.tmpdir(), 'sunoguard-' + Date.now() + '.json');
-  fs.writeFileSync(input, JSON.stringify({ paths }), 'utf8');
-  return await new Promise(resolve => {
+  if (!fs.existsSync(engine)) return Promise.resolve({ error: 'Mesin pemeriksaan belum tersedia. Build aplikasi terlebih dahulu.' });
+  const input = path.join(os.tmpdir(), 'sunoguard-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.json');
+  fs.writeFileSync(input, JSON.stringify(config), 'utf8');
+  return new Promise(resolve => {
     const child = spawn(engine, [input], { windowsHide: true });
     let out = '', err = '';
     child.stdout.on('data', d => out += d.toString());
@@ -45,23 +31,46 @@ ipcMain.handle('scan', async (_e, paths) => {
     child.on('close', code => {
       try { fs.unlinkSync(input); } catch (_) {}
       try { resolve(JSON.parse(out)); }
-      catch (_) { resolve({ error: err || 'Hasil pemeriksaan tidak dapat dibaca (kode ' + code + ').' }); }
+      catch (_) { resolve({ error: err || 'Hasil mesin tidak dapat dibaca (kode ' + code + ').' }); }
     });
     child.on('error', e => resolve({ error: e.message }));
   });
+}
+ipcMain.handle('select-audio', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih lagu atau album audio', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Audio', extensions: ['mp3','wav','flac','m4a','ogg','opus','aiff','aif'] }] });
+  return r.canceled ? [] : r.filePaths;
+});
+ipcMain.handle('select-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih folder album', properties: ['openDirectory'] });
+  return r.canceled ? [] : r.filePaths;
+});
+ipcMain.handle('scan', (_e, paths) => runEngine({ mode: 'scan', paths }));
+ipcMain.handle('repair-metadata', async (_e, file, album) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih folder hasil perbaikan (file asli tetap aman)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { canceled: true };
+  return runEngine({ mode: 'repair', file, output_dir: r.filePaths[0], artist: 'Senja Nada', album });
+});
+ipcMain.handle('export-approved', async (_e, files) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih folder untuk MP3 READY', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { canceled: true };
+  const target = path.join(r.filePaths[0], 'SunoGuard Approved MP3');
+  fs.mkdirSync(target, { recursive: true });
+  let copied = 0, skipped = 0;
+  for (const source of files) {
+    try {
+      if (path.extname(source).toLowerCase() !== '.mp3') { skipped++; continue; }
+      let dest = path.join(target, path.basename(source));
+      if (fs.existsSync(dest)) dest = path.join(target, path.parse(source).name + ' (copy)' + path.extname(source));
+      fs.copyFileSync(source, dest); copied++;
+    } catch (_) { skipped++; }
+  }
+  return { success: true, copied, skipped, folder: target };
 });
 ipcMain.handle('save-report', async (_e, report) => {
-  const r = await dialog.showSaveDialog(win, {
-    title: 'Simpan laporan SunoGuard',
-    defaultPath: 'SunoGuard-Report.json',
-    filters: [{ name: 'JSON report', extensions: ['json'] }]
-  });
+  const r = await dialog.showSaveDialog(win, { title: 'Simpan laporan SunoGuard', defaultPath: 'SunoGuard-Report.json', filters: [{ name: 'JSON report', extensions: ['json'] }] });
   if (r.canceled || !r.filePath) return { canceled: true };
   fs.writeFileSync(r.filePath, JSON.stringify(report, null, 2), 'utf8');
   return { success: true, path: r.filePath };
-});
-ipcMain.handle('open-link', (_e, url) => {
-  if (typeof url === 'string' && url.startsWith('https://')) shell.openExternal(url);
 });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
