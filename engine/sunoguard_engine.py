@@ -87,7 +87,7 @@ def scan_one(path):
             result['warnings'].append('File kosong.')
         missing = [k for k in ('title', 'artist', 'album') if not result['metadata'].get(k)]
         if missing:
-            labels = {'title': 'judul', 'artist': 'artis (default Senja Nada saat perbaikan)', 'album': 'album (default Unknown Album saat perbaikan)'}
+            labels = {'title': 'judul', 'artist': 'artis (default Senja Nada saat perbaikan)', 'album': 'album (default Album Terbaik Senja Nada saat perbaikan)'}
             result['warnings'].append('Metadata kosong: ' + ', '.join(labels[k] for k in missing))
     except Exception as exc:
         result['warnings'].append('Gagal membaca metadata: ' + str(exc)[:250])
@@ -101,30 +101,70 @@ def repair_metadata(source, output_dir, artist, album):
     if source.suffix.lower() != '.mp3':
         raise ValueError('Perbaikan metadata otomatis saat ini khusus MP3.')
     output_dir.mkdir(parents=True, exist_ok=True)
-    destination = output_dir / source.name
+
+    # Read current tags before creating the output copy.
+    source_info = scan_one(source)
+    source_tags = source_info.get('metadata', {})
+    current_bitrate = int(source_info.get('bitrate') or 0)
+    title = source_tags.get('title') or source.stem
+    artist = artist or 'Senja Nada'
+    album = album or source_tags.get('album') or 'Album Terbaik Senja Nada'
+
+    destination = output_dir / (source.stem + ' - SENJANADA READY.mp3')
     if destination.exists():
-        stem, suffix, n = source.stem, source.suffix, 2
+        stem, suffix, n = source.stem + ' - SENJANADA READY', '.mp3', 2
         while (output_dir / f'{stem} ({n}){suffix}').exists():
             n += 1
         destination = output_dir / f'{stem} ({n}){suffix}'
-    shutil.copy2(source, destination)  # Never modify the original file.
-    from mutagen.id3 import ID3, ID3NoHeaderError, TIT2, TPE1, TALB, TPE2, TRCK
-    try:
-        tags = ID3(str(destination))
-    except ID3NoHeaderError:
-        # New Suno MP3 files may not contain an ID3 header yet.
-        tags = ID3()
-    title = source.stem
-    tags.delall('TIT2'); tags.add(TIT2(encoding=3, text=title))
-    tags.delall('TPE1'); tags.add(TPE1(encoding=3, text=artist))
-    tags.delall('TALB'); tags.add(TALB(encoding=3, text=album))
-    tags.delall('TPE2'); tags.add(TPE2(encoding=3, text=artist))
-    match = re.match(r'^\s*(\d{1,3})[ ._-]', title)
-    if match:
-        tags.delall('TRCK'); tags.add(TRCK(encoding=3, text=match.group(1)))
-    tags.save(str(destination), v2_version=3)
-    return str(destination)
 
+    converted = current_bitrate > 0 and current_bitrate < 320000
+    if converted:
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception as exc:
+            raise RuntimeError('Mesin konversi FFmpeg belum tersedia: ' + str(exc))
+        import subprocess
+        command = [
+            ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+            '-i', str(source), '-map', '0:a:0', '-vn',
+            '-codec:a', 'libmp3lame', '-b:a', '320k',
+            '-map_metadata', '0', str(destination)
+        ]
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=900)
+        if completed.returncode != 0 or not destination.exists() or destination.stat().st_size == 0:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError((completed.stderr or 'Konversi otomatis ke 320 kbps gagal.')[-1200:])
+    else:
+        shutil.copy2(source, destination)
+
+    try:
+        from mutagen.id3 import ID3, ID3NoHeaderError, TIT2, TPE1, TALB, TPE2, TRCK
+        try:
+            tags = ID3(str(destination))
+        except ID3NoHeaderError:
+            tags = ID3()
+        tags.delall('TIT2'); tags.add(TIT2(encoding=3, text=title))
+        tags.delall('TPE1'); tags.add(TPE1(encoding=3, text=artist))
+        tags.delall('TALB'); tags.add(TALB(encoding=3, text=album))
+        tags.delall('TPE2'); tags.add(TPE2(encoding=3, text=artist))
+        match = re.match(r'^\\s*(\\d{1,3})[ ._-]', source.stem)
+        if match:
+            tags.delall('TRCK'); tags.add(TRCK(encoding=3, text=match.group(1)))
+        tags.save(str(destination), v2_version=3)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+
+    final_info = scan_one(destination)
+    return {
+        'output_file': str(destination),
+        'converted_to_320': converted,
+        'source_bitrate': current_bitrate,
+        'output_bitrate': final_info.get('bitrate'),
+        'artist': artist,
+        'album': album
+    }
 
 
 def convert_mp3_320(source, output_dir):
@@ -176,8 +216,8 @@ def main():
         if mode == 'repair':
             fixed = repair_metadata(config['file'], config['output_dir'],
                                     config.get('artist') or 'Senja Nada',
-                                    config.get('album') or 'Unknown Album')
-            print(json.dumps({'success': True, 'output_file': fixed}, ensure_ascii=False))
+                                    config.get('album') or None)
+            print(json.dumps({'success': True, **fixed}, ensure_ascii=False))
             return
         files = collect_files(config.get('paths', []))
         results = [scan_one(p) for p in files]
