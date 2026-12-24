@@ -13,9 +13,10 @@ function renderReport(report) {
   $('results').innerHTML = '<div class="result-list">' + report.results.map((r,i) => {
     const status = r.status || 'REVIEW';
     const badge = status === 'READY' ? '<span class="pill ready">🟢 READY</span>' : status === 'FAILED' ? '<span class="pill failed">🔴 FAILED</span>' : '<span class="pill review">🟡 REVIEW</span>';
-    const needsTags = !r.metadata?.title || !r.metadata?.artist || !r.metadata?.album;
-    const fix = r.extension === '.mp3' && needsTags ? '<button class="small fix" data-index="' + i + '">🛠 Lengkapi Metadata</button>' : (status === 'REVIEW' ? '<span class="muted">Perlu pemeriksaan manual</span>' : '');
-    const convert = r.extension === '.mp3' && Number(r.bitrate || 0) > 0 && Number(r.bitrate) < 300000 ? '<button class="small convert" data-index="' + i + '">🎧 Konversi ke 320 kbps</button>' : '';
+    const needsRepair = !r.metadata?.title || !r.metadata?.artist || !r.metadata?.album;
+    const needs320 = Number(r.bitrate || 0) > 0 && Number(r.bitrate) < 320000;
+    const fix = r.extension === '.mp3' && (needsRepair || needs320) ? '<button class="small fix" data-index="' + i + '">🛠 Lengkapi Metadata + 320 kbps</button>' : (status === 'REVIEW' ? '<span class="muted">Perlu pemeriksaan manual</span>' : '');
+    const convert = '';
     return '<article class="result-card"><div class="result-top"><strong>' + escapeHtml(r.name) + '</strong>' + badge + '</div><div class="muted">' + (r.duration_seconds ?? '—') + ' detik · ' + (r.bitrate ? Math.round(r.bitrate/1000) + ' kbps' : 'bitrate —') + ' · ' + (r.sample_rate ?? '—') + ' Hz · ' + (r.channels ?? '—') + ' channel</div><div>' + Object.entries(r.metadata||{}).map(([k,v]) => '<span class="tag">' + escapeHtml(k) + ': ' + escapeHtml(v) + '</span>').join('') + '</div>' + (r.warnings?.length ? '<div class="warning">' + r.warnings.map(escapeHtml).join(' · ') + '</div>' : '<div class="success-text">File terbaca. Metadata artis dan album dapat dilengkapi otomatis.</div>') + '<div class="muted c2pa">' + escapeHtml(r.c2pa_check) + '</div>' + '<div class="result-actions">' + fix + convert + '</div></article>';
   }).join('') + '</div><p class="muted">' + escapeHtml(report.disclaimer) + '</p>';
   document.querySelectorAll('.convert').forEach(btn => btn.onclick = async () => {
@@ -56,7 +57,7 @@ function renderReport(report) {
         if (!window.sunoguard?.repairMetadata) {
           throw new Error('Fungsi perbaikan tidak tersedia. Tutup aplikasi lalu buka kembali versi terbaru.');
         }
-        const result = await window.sunoguard.repairMetadata(r.file, 'Unknown Album');
+        const result = await window.sunoguard.repairMetadata(r.file, '');
         if (result?.canceled) {
           btn.disabled = false;
           btn.textContent = '🛠 Lengkapi Metadata';
@@ -80,7 +81,8 @@ function renderReport(report) {
             FAILED: merged.filter(x => x.status === 'FAILED').length
           }
         });
-        alert('Metadata berhasil dilengkapi pada salinan!\\nArtis: Senja Nada\\nAlbum: Unknown Album\\n\\nFile asli tetap aman.\\n' + result.output_file);
+        const bitrateNote = result.converted_to_320 ? 'Bitrate: ' + Math.round((result.source_bitrate || 0) / 1000) + ' → ' + Math.round((result.output_bitrate || 0) / 1000) + ' kbps.' : 'Bitrate sumber sudah 320 kbps atau lebih; audio tidak dikonversi ulang.';
+        alert('Salinan SENJA NADA siap!\\nArtis: ' + result.artist + '\\nAlbum: ' + result.album + '\\n' + bitrateNote + '\\nFile asli tetap aman.\\n' + result.output_file);
       } catch (error) {
         alert('Perbaikan gagal: ' + (error?.message || String(error)));
         btn.disabled = false;
