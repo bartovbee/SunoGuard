@@ -39,24 +39,54 @@ function renderReport(report) {
       btn.disabled = false; btn.textContent = '🔁 Coba Konversi Lagi';
     }
   });
-  document.querySelectorAll('.fix').forEach(btn => btn.onclick = async () => {
-    const r = lastReport.results[Number(btn.dataset.index)];
-    if (!r || r.extension !== '.mp3') { alert('Perbaikan metadata otomatis saat ini khusus MP3.'); return; }
-    const album = prompt('Nama album untuk metadata. Jika tidak ada, gunakan Unknown Album. Untuk kompilasi, boleh isi Album Terbaik Senja Nada:', r.metadata?.album || 'Unknown Album');
-    if (album === null) return;
-    btn.disabled = true; btn.textContent = 'MEMPERBAIKI...';
-    let result;
-    try {
-      result = await window.sunoguard.repairMetadata(r.file, album.trim() || 'Senja Nada');
-    } catch (error) {
-      alert('Perbaikan gagal: ' + (error?.message || error));
-      btn.disabled = false; btn.textContent = '🛠 Coba Lagi'; return;
-    }
-    if (result.canceled) { btn.disabled = false; btn.textContent = '🛠 Lengkapi Metadata'; return; }
-    if (!result.success) { alert(result.error || 'Perbaikan gagal.'); btn.disabled = false; btn.textContent = '🛠 Coba Lagi'; return; }
-    alert('Salinan berhasil diperbaiki:\n' + result.output_file + '\n\nFile asli tetap aman. Memeriksa ulang salinan sekarang.');
-    const report = await window.sunoguard.scan([result.output_file]);
-    if (!report.error) { paths.push(result.output_file); renderFiles(); const merged = lastReport.results.filter(x => x.file !== r.file).concat(report.results); renderReport({ ...report, files_scanned: merged.length, results: merged, summary: { READY: merged.filter(x=>x.status==='READY').length, REVIEW: merged.filter(x=>x.status==='REVIEW').length, FAILED: merged.filter(x=>x.status==='FAILED').length } }); }
+  document.querySelectorAll('.fix').forEach(btn => {
+    btn.onclick = async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const r = lastReport?.results?.[Number(btn.dataset.index)];
+      if (!r || r.extension !== '.mp3') {
+        alert('Perbaikan metadata otomatis saat ini khusus MP3.');
+        return;
+      }
+      // Avoid window.prompt(): it is unreliable/unsupported in some Electron builds.
+      // Use safe defaults and continue directly to the native output-folder picker.
+      btn.disabled = true;
+      btn.textContent = 'MEMPERBAIKI...';
+      try {
+        if (!window.sunoguard?.repairMetadata) {
+          throw new Error('Fungsi perbaikan tidak tersedia. Tutup aplikasi lalu buka kembali versi terbaru.');
+        }
+        const result = await window.sunoguard.repairMetadata(r.file, 'Unknown Album');
+        if (result?.canceled) {
+          btn.disabled = false;
+          btn.textContent = '🛠 Lengkapi Metadata';
+          return;
+        }
+        if (!result?.success || !result.output_file) {
+          throw new Error(result?.error || 'Mesin perbaikan tidak mengembalikan file hasil.');
+        }
+        const report = await window.sunoguard.scan([result.output_file]);
+        if (report?.error) throw new Error(report.error);
+        paths = [...new Set([...paths, result.output_file])];
+        renderFiles();
+        const merged = lastReport.results.filter(x => x.file !== r.file).concat(report.results || []);
+        renderReport({
+          ...report,
+          files_scanned: merged.length,
+          results: merged,
+          summary: {
+            READY: merged.filter(x => x.status === 'READY').length,
+            REVIEW: merged.filter(x => x.status === 'REVIEW').length,
+            FAILED: merged.filter(x => x.status === 'FAILED').length
+          }
+        });
+        alert('Metadata berhasil dilengkapi pada salinan!\\nArtis: Senja Nada\\nAlbum: Unknown Album\\n\\nFile asli tetap aman.\\n' + result.output_file);
+      } catch (error) {
+        alert('Perbaikan gagal: ' + (error?.message || String(error)));
+        btn.disabled = false;
+        btn.textContent = '🛠 Coba Lagi';
+      }
+    };
   });
 }
 $('addFiles').onclick = async () => { paths = [...new Set([...paths, ...(await window.sunoguard.selectAudio())])]; renderFiles(); };
