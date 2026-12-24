@@ -124,11 +124,53 @@ def repair_metadata(source, output_dir, artist, album):
     return str(destination)
 
 
+
+def convert_mp3_320(source, output_dir):
+    source = Path(source)
+    output_dir = Path(output_dir)
+    if source.suffix.lower() != '.mp3':
+        raise ValueError('Konversi 320 kbps saat ini hanya tersedia untuk file MP3.')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    destination = output_dir / (source.stem + ' - 320kbps.mp3')
+    if destination.exists():
+        stem, suffix, n = source.stem + ' - 320kbps', '.mp3', 2
+        while (output_dir / f'{stem} ({n}){suffix}').exists():
+            n += 1
+        destination = output_dir / f'{stem} ({n}){suffix}'
+    try:
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as exc:
+        raise RuntimeError('Mesin konversi FFmpeg belum tersedia: ' + str(exc))
+    import subprocess
+    command = [
+        ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+        '-i', str(source), '-map', '0:a:0', '-vn',
+        '-codec:a', 'libmp3lame', '-b:a', '320k',
+        '-map_metadata', '0', str(destination)
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    if completed.returncode != 0 or not destination.exists() or destination.stat().st_size == 0:
+        try:
+            destination.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise RuntimeError((completed.stderr or 'Konversi FFmpeg gagal.')[-1200:])
+    return {
+        'success': True, 'output_file': str(destination),
+        'source_bitrate': scan_one(source).get('bitrate'),
+        'output_bitrate': scan_one(destination).get('bitrate')
+    }
+
 def main():
     try:
         with open(sys.argv[1], 'r', encoding='utf-8') as f:
             config = json.load(f)
         mode = config.get('mode', 'scan')
+        if mode == 'convert_320':
+            converted = convert_mp3_320(config['file'], config['output_dir'])
+            print(json.dumps(converted, ensure_ascii=False))
+            return
         if mode == 'repair':
             fixed = repair_metadata(config['file'], config['output_dir'],
                                     config.get('artist', 'Senja Nada'),
