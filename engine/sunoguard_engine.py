@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,7 +28,6 @@ def collect_files(paths):
 
 
 def read_c2pa_hint(path):
-    # Lightweight marker check only; this does not validate a C2PA manifest or signature.
     try:
         with path.open('rb') as f:
             overlap = b''
@@ -43,19 +44,22 @@ def read_c2pa_hint(path):
         return 'Tidak dapat membaca file: ' + str(exc)
 
 
+def assess(result):
+    warnings = result.get('warnings', [])
+    if result.get('size_bytes', 0) <= 0 or any(w.startswith(('Gagal membaca', 'Format audio tidak dikenali', 'File kosong')) for w in warnings):
+        return 'FAILED'
+    required = ('title', 'artist', 'album')
+    if any(not result.get('metadata', {}).get(k) for k in required):
+        return 'REVIEW'
+    return 'READY'
+
+
 def scan_one(path):
     result = {
-        'file': str(path),
-        'name': path.name,
-        'extension': path.suffix.lower(),
-        'size_bytes': path.stat().st_size,
-        'duration_seconds': None,
-        'bitrate': None,
-        'sample_rate': None,
-        'channels': None,
-        'metadata': {},
-        'c2pa_check': read_c2pa_hint(path),
-        'warnings': []
+        'file': str(path), 'name': path.name, 'extension': path.suffix.lower(),
+        'size_bytes': path.stat().st_size, 'duration_seconds': None, 'bitrate': None,
+        'sample_rate': None, 'channels': None, 'metadata': {}, 'c2pa_check': read_c2pa_hint(path),
+        'warnings': [], 'status': 'FAILED'
     }
     try:
         from mutagen import File as MutagenFile
@@ -71,7 +75,7 @@ def scan_one(path):
                 result['channels'] = getattr(info, 'channels', None)
             tags = getattr(audio, 'tags', None)
             if tags:
-                for key in ('title', 'artist', 'album', 'date', 'genre', 'comment'):
+                for key in ('title', 'artist', 'album', 'albumartist', 'tracknumber', 'date', 'genre', 'comment'):
                     try:
                         value = tags.get(key)
                         if value:
@@ -80,26 +84,62 @@ def scan_one(path):
                         pass
         if result['size_bytes'] == 0:
             result['warnings'].append('File kosong.')
-        if not result['metadata']:
-            result['warnings'].append('Metadata dasar belum lengkap.')
+        missing = [k for k in ('title', 'artist', 'album') if not result['metadata'].get(k)]
+        if missing:
+            result['warnings'].append('Metadata wajib belum lengkap: ' + ', '.join(missing))
     except Exception as exc:
         result['warnings'].append('Gagal membaca metadata: ' + str(exc)[:250])
+    result['status'] = assess(result)
     return result
+
+
+def repair_metadata(source, output_dir, artist, album):
+    source = Path(source)
+    output_dir = Path(output_dir)
+    if source.suffix.lower() != '.mp3':
+        raise ValueError('Perbaikan metadata otomatis saat ini khusus MP3.')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    destination = output_dir / source.name
+    if destination.exists():
+        stem, suffix, n = source.stem, source.suffix, 2
+        while (output_dir / f'{stem} ({n}){suffix}').exists():
+            n += 1
+        destination = output_dir / f'{stem} ({n}){suffix}'
+    shutil.copy2(source, destination)  # Never modify the original file.
+    from mutagen.id3 import ID3, TIT2, TPE1, TALB, TPE2, TRCK
+    tags = ID3(str(destination))
+    title = source.stem
+    tags.delall('TIT2'); tags.add(TIT2(encoding=3, text=title))
+    tags.delall('TPE1'); tags.add(TPE1(encoding=3, text=artist))
+    tags.delall('TALB'); tags.add(TALB(encoding=3, text=album))
+    tags.delall('TPE2'); tags.add(TPE2(encoding=3, text=artist))
+    match = re.match(r'^\s*(\d{1,3})[ ._-]', title)
+    if match:
+        tags.delall('TRCK'); tags.add(TRCK(encoding=3, text=match.group(1)))
+    tags.save(str(destination), v2_version=3)
+    return str(destination)
 
 
 def main():
     try:
         with open(sys.argv[1], 'r', encoding='utf-8') as f:
             config = json.load(f)
+        mode = config.get('mode', 'scan')
+        if mode == 'repair':
+            fixed = repair_metadata(config['file'], config['output_dir'],
+                                    config.get('artist', 'Senja Nada'),
+                                    config.get('album') or Path(config['file']).parent.name)
+            print(json.dumps({'success': True, 'output_file': fixed}, ensure_ascii=False))
+            return
         files = collect_files(config.get('paths', []))
         results = [scan_one(p) for p in files]
         report = {
-            'application': 'SunoGuard by BartovBee',
-            'version': '1.0.0',
+            'application': 'SunoGuard by BartovBee', 'version': '1.1.0',
             'generated_at': datetime.now(timezone.utc).isoformat(),
             'files_scanned': len(results),
+            'summary': {s: sum(1 for r in results if r['status'] == s) for s in ('READY', 'REVIEW', 'FAILED')},
             'results': results,
-            'disclaimer': 'Pemeriksaan lokal ini bukan verifikasi lisensi, bukan pemindaian database YouTube Content ID, dan tidak menjamin monetisasi. Marker C2PA hanya pemeriksaan indikatif, bukan validasi kriptografis.'
+            'disclaimer': 'READY berarti metadata dasar lengkap dan file terbaca secara teknis. Ini bukan verifikasi lisensi, bukan pemindaian database YouTube Content ID, dan tidak menjamin monetisasi. Marker C2PA hanya pemeriksaan indikatif.'
         }
         print(json.dumps(report, ensure_ascii=False))
     except Exception as exc:
