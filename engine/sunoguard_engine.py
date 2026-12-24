@@ -148,7 +148,7 @@ def repair_metadata(source, output_dir, artist, album):
         tags.delall('TPE1'); tags.add(TPE1(encoding=3, text=artist))
         tags.delall('TALB'); tags.add(TALB(encoding=3, text=album))
         tags.delall('TPE2'); tags.add(TPE2(encoding=3, text=artist))
-        match = re.match(r'^\\s*(\\d{1,3})[ ._-]', source.stem)
+        match = re.match(r'^\s*(\d{1,3})[ ._-]', source.stem)
         if match:
             tags.delall('TRCK'); tags.add(TRCK(encoding=3, text=match.group(1)))
         tags.save(str(destination), v2_version=3)
