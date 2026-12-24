@@ -106,8 +106,12 @@ def repair_metadata(source, output_dir, artist, album):
             n += 1
         destination = output_dir / f'{stem} ({n}){suffix}'
     shutil.copy2(source, destination)  # Never modify the original file.
-    from mutagen.id3 import ID3, TIT2, TPE1, TALB, TPE2, TRCK
-    tags = ID3(str(destination))
+    from mutagen.id3 import ID3, ID3NoHeaderError, TIT2, TPE1, TALB, TPE2, TRCK
+    try:
+        tags = ID3(str(destination))
+    except ID3NoHeaderError:
+        # New Suno MP3 files may not contain an ID3 header yet.
+        tags = ID3()
     title = source.stem
     tags.delall('TIT2'); tags.add(TIT2(encoding=3, text=title))
     tags.delall('TPE1'); tags.add(TPE1(encoding=3, text=artist))
